@@ -1,0 +1,207 @@
+{
+  "Day_of_week": [
+    "Friday",
+    "Thursday",
+    "Wednesday",
+    "Tuesday",
+    "Monday",
+    "Saturday",
+    "Sunday"
+  ],
+  "Sex_of_driver": [
+    "Male",
+    "Female",
+    "Unknown"
+  ],
+  "Educational_level": [
+    "Junior high school",
+    "Elementary school",
+    "High school",
+    "Above high school",
+    "Writing & reading",
+    "Unknown",
+    "Illiterate"
+  ],
+  "Vehicle_driver_relation": [
+    "Employee",
+    "Owner",
+    "Other",
+    "Unknown"
+  ],
+  "Type_of_vehicle": [
+    "Automobile",
+    "Lorry (41-100Q)",
+    "Other",
+    "Pick up upto 10Q",
+    "Public (12 seats)",
+    "Stationwagen",
+    "Lorry (11-40Q)",
+    "Public (13-45 seats)",
+    "Public (> 45 seats)",
+    "Long lorry",
+    "Taxi",
+    "Motorcycle",
+    "Special vehicle",
+    "Ridden horse",
+    "Turbo",
+    "Bajaj",
+    "Bicycle"
+  ],
+  "Owner_of_vehicle": [
+    "Owner",
+    "Governmental",
+    "Organization",
+    "Other"
+  ],
+  "Area_accident_occured": [
+    "Other",
+    "Office areas",
+    "Residential areas",
+    "Church areas",
+    "Industrial areas",
+    "School areas",
+    "Recreational areas",
+    "Outside rural areas",
+    "Hospital areas",
+    "Market areas",
+    "Rural village areas",
+    "Unknown",
+    "Rural village areasOffice areas"
+  ],
+  "Lanes_or_Medians": [
+    "Two-way (divided with broken lines road marking)",
+    "Undivided Two way",
+    "Other",
+    "Double carriageway (median)",
+    "One way",
+    "Two-way (divided with solid lines road marking)",
+    "Unknown"
+  ],
+  "Road_allignment": [
+    "Tangent road with flat terrain",
+    "Tangent road with mild grade and flat terrain",
+    "Steep grade downward with mountainous terrain",
+    "Tangent road with mountainous terrain",
+    "Gentle horizontal curve",
+    "Escarpments",
+    "Sharp reverse curve",
+    "Tangent road with rolling terrain",
+    "Steep grade upward with mountainous terrain"
+  ],
+  "Types_of_Junction": [
+    "Y Shape",
+    "No junction",
+    "Crossing",
+    "Other",
+    "Unknown",
+    "O Shape",
+    "T Shape",
+    "X Shape"
+  ],
+  "Road_surface_type": [
+    "Asphalt roads",
+    "Earth roads",
+    "Gravel roads",
+    "Other",
+    "Asphalt roads with some distress"
+  ],
+  "Road_surface_conditions": [
+    "Dry",
+    "Wet or damp",
+    "Snow",
+    "Flood over 3cm. deep"
+  ],
+  "Light_conditions": [
+    "Daylight",
+    "Darkness - lights lit",
+    "Darkness - no lighting",
+    "Darkness - lights unlit"
+  ],
+  "Weather_conditions": [
+    "Normal",
+    "Raining",
+    "Other",
+    "Unknown",
+    "Cloudy",
+    "Windy",
+    "Snow",
+    "Raining and Windy",
+    "Fog or mist"
+  ],
+  "Type_of_collision": [
+    "Vehicle with vehicle collision",
+    "Collision with roadside objects",
+    "Collision with pedestrians",
+    "Rollover",
+    "Collision with animals",
+    "Collision with roadside-parked vehicles",
+    "Fall from vehicles",
+    "Other",
+    "Unknown",
+    "With Train"
+  ],
+  "Vehicle_movement": [
+    "Going straight",
+    "Moving Backward",
+    "Other",
+    "Reversing",
+    "Turnover",
+    "Getting off",
+    "Entering a junction",
+    "Overtaking",
+    "Unknown",
+    "Stopping",
+    "U-Turn",
+    "Waiting to go",
+    "Parked"
+  ],
+  "Pedestrian_movement": [
+    "Not a Pedestrian",
+    "Crossing from nearside - masked by parked or stationary vehicle",
+    "Unknown or other",
+    "Crossing from driver's nearside",
+    "Crossing from offside - masked by parked or stationary vehicle",
+    "In carriageway, stationary - not crossing (standing or playing)",
+    "Walking along in carriageway, back to traffic",
+    "In carriageway, stationary - not crossing (standing or playing) - masked by parked or stationary vehicle",
+    "Walking along in carriageway, facing traffic"
+  ],
+  "Cause_of_accident": [
+    "No distancing",
+    "Changing lane to the right",
+    "Changing lane to the left",
+    "Driving carelessly",
+    "No priority to vehicle",
+    "Moving Backward",
+    "No priority to pedestrian",
+    "Other",
+    "Overtaking",
+    "Driving under the influence of drugs",
+    "Driving to the left",
+    "Getting off the vehicle improperly",
+    "Driving at high speed",
+    "Overturning",
+    "Turnover",
+    "Overspeed",
+    "Overloading",
+    "Drunk driving",
+    "Improper parking",
+    "Unknown"
+  ],
+  "Driving_experience": [
+    "Unknown",
+    "No Licence",
+    "Below 1yr",
+    "1-2yr",
+    "2-5yr",
+    "5-10yr",
+    "Above 10yr"
+  ],
+  "Age_band_of_driver": [
+    "Unknown",
+    "Under 18",
+    "18-30",
+    "31-50",
+    "Over 51"
+  ]
+}
