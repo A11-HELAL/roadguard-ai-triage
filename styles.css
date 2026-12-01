@@ -1,0 +1,236 @@
+/* RoadGuard AI — Clean Light Modern Triage Theme */
+
+.stApp {
+    background-color: #F8FAFC;
+    color: #0F172A;
+}
+
+.block-container {
+    max-width: 960px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+section[data-testid="stSidebar"] {
+    background-color: #FFFFFF;
+    border-right: 1px solid #E2E8F0;
+}
+
+section[data-testid="stSidebar"] .block-container {
+    padding-top: 1.5rem;
+}
+
+/* Typography & Hero */
+.hero-badge {
+    display: inline-block;
+    background-color: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+    padding: 0.35rem 0.85rem;
+    border-radius: 9999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 0.85rem;
+}
+
+.hero-title {
+    font-size: 2.35rem;
+    font-weight: 800;
+    line-height: 1.18;
+    color: #0F172A;
+    margin: 0 0 0.65rem 0;
+    letter-spacing: -0.02em;
+}
+
+.hero-subtitle {
+    font-size: 1.05rem;
+    line-height: 1.6;
+    color: #475569;
+    margin: 0 0 1.5rem 0;
+    max-width: 720px;
+}
+
+.section-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0 0 0.75rem 0;
+}
+
+.muted-text {
+    color: #64748B;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+/* Cards */
+.rg-card,
+.stat-card {
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 1.25rem 1.35rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    margin-bottom: 1rem;
+}
+
+.stat-card {
+    text-align: left;
+    height: 100%;
+}
+
+.stat-value {
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: #2563EB;
+    line-height: 1.2;
+    margin-bottom: 0.25rem;
+}
+
+.stat-label {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #0F172A;
+    margin-bottom: 0.15rem;
+}
+
+.stat-desc {
+    font-size: 0.82rem;
+    color: #64748B;
+}
+
+.step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    background-color: #EFF6FF;
+    color: #2563EB;
+    font-weight: 700;
+    font-size: 0.85rem;
+    margin-bottom: 0.65rem;
+}
+
+/* 4-Step Wizard Progress */
+.progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.45rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.progress-track {
+    width: 100%;
+    height: 8px;
+    background-color: #E2E8F0;
+    border-radius: 9999px;
+    overflow: hidden;
+    margin-bottom: 1.25rem;
+}
+
+.progress-fill {
+    height: 100%;
+    background-color: #2563EB;
+    border-radius: 9999px;
+    transition: width 0.25s ease;
+}
+
+/* Result Card & Probability Bars */
+.result-card {
+    border-radius: 14px;
+    padding: 1.5rem 1.6rem;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    margin-bottom: 1.25rem;
+}
+
+.result-badge {
+    display: inline-block;
+    padding: 0.3rem 0.75rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 0.65rem;
+}
+
+.result-heading {
+    font-size: 1.85rem;
+    font-weight: 800;
+    margin: 0 0 0.35rem 0;
+    line-height: 1.2;
+}
+
+.result-summary {
+    font-size: 0.95rem;
+    color: #475569;
+    margin: 0;
+    line-height: 1.5;
+}
+
+.prob-row {
+    margin-bottom: 0.9rem;
+}
+
+.prob-row:last-child {
+    margin-bottom: 0;
+}
+
+.prob-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #0F172A;
+    margin-bottom: 0.35rem;
+}
+
+.bar-track {
+    width: 100%;
+    height: 10px;
+    background-color: #F1F5F9;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+}
+
+/* Sidebar Helpers */
+.sidebar-status-card {
+    background-color: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.9rem;
+    font-size: 0.85rem;
+    color: #334155;
+    line-height: 1.5;
+}
+
+.team-list {
+    margin: 0.35rem 0 0.9rem 0;
+    padding-left: 1.1rem;
+    color: #475569;
+    font-size: 0.86rem;
+    line-height: 1.65;
+}
+
+/* Buttons */
+.stButton > button {
+    width: 100%;
+    border-radius: 10px;
+    font-weight: 600;
+    padding: 0.55rem 1rem;
+    transition: all 0.15s ease;
+}
