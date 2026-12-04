@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RoadGuard AI — Road Accident Severity Triage</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script defer src="/static/app.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <button type="button" id="brand-home-btn" class="brand-btn" aria-label="RoadGuard AI Home">
+                <span>🚦</span>
+                <span>RoadGuard AI</span>
+            </button>
+            <nav class="topbar-meta" aria-label="API Status and Documentation">
+                <span id="health-pill" class="pill">Checking API…</span>
+                <span id="stats-pill" class="pill">Predictions: 0</span>
+                <a href="/docs" target="_blank" rel="noopener noreferrer" class="pill pill-link">
+                    Swagger API Docs ↗
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <div id="error-banner" class="error-banner hidden" role="alert">
+            <span id="error-message"></span>
+            <button type="button" id="error-dismiss-btn" class="error-dismiss" aria-label="Dismiss error">×</button>
+        </div>
+
+        <!-- View 1: Home -->
+        <section id="view-home" aria-labelledby="hero-heading">
+            <div class="hero-badge">Machine Learning Production System</div>
+            <h1 id="hero-heading" class="hero-title">Road Accident Severity Triage</h1>
+            <p class="hero-subtitle">
+                Predict crash injury severity (Slight, Serious, or Fatal) in milliseconds from pre-triage
+                scene, driver, vehicle, and weather reports served via FastAPI.
+            </p>
+
+            <div class="hero-actions">
+                <button type="button" id="btn-start" class="btn btn-primary">
+                    Start Severity Assessment →
+                </button>
+                <button type="button" id="btn-demo-low" class="btn btn-demo-low" disabled>
+                    Low-Risk Urban Crash
+                </button>
+                <button type="button" id="btn-demo-high" class="btn btn-demo-high" disabled>
+                    High-Risk Night Rollover
+                </button>
+            </div>
+
+            <div class="grid-3">
+                <article class="card">
+                    <div class="stat-value">12,316</div>
+                    <div class="stat-label">Accident Records</div>
+                    <div class="stat-desc">Cleaned RTA crash dataset</div>
+                </article>
+                <article class="card">
+                    <div id="stat-macro-f1" class="stat-value">0.5383</div>
+                    <div class="stat-label">Test Macro F1</div>
+                    <div class="stat-desc">Class-balanced RF champion</div>
+                </article>
+                <article class="card">
+                    <div class="stat-value">FastAPI</div>
+                    <div class="stat-label">REST Serving</div>
+                    <div class="stat-desc">Strict Pydantic v2 + OpenAPI</div>
+                </article>
+            </div>
+
+            <h2 class="section-heading">How it works</h2>
+            <div class="grid-3">
+                <article class="card">
+                    <div class="step-badge">1</div>
+                    <div class="stat-label">Enter Crash Context</div>
+                    <div class="stat-desc">Complete 4 structured steps covering time, driver, road, and collision details.</div>
+                </article>
+                <article class="card">
+                    <div class="step-badge">2</div>
+                    <div class="stat-label">Stateless Preprocessing</div>
+                    <div class="stat-desc">Clean inputs and engineer ordinal and temporal features identically to training.</div>
+                </article>
+                <article class="card">
+                    <div class="step-badge">3</div>
+                    <div class="stat-label">Instant Triage Output</div>
+                    <div class="stat-desc">Review severity tier, class probabilities, and top 5 risk factors.</div>
+                </article>
+            </div>
+        </section>
+
+        <!-- View 2: 4-Step Wizard Form -->
+        <section id="view-form" class="hidden" aria-label="Crash Report Assessment Wizard">
+            <div class="progress-meta">
+                <span id="wizard-step-label">Step 1 of 4 — Time &amp; Location</span>
+                <span id="wizard-step-pct">25%</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+                <div id="wizard-progress-fill" class="progress-fill" style="width: 25%;"></div>
+            </div>
+
+            <form id="triage-form" class="card" novalidate>
+                <h2 id="wizard-card-title" class="section-heading">Time &amp; Location</h2>
+                <div id="wizard-fields" class="form-grid"></div>
+
+                <div class="wizard-nav">
+                    <button type="button" id="btn-back" class="btn btn-secondary">← Back</button>
+                    <button type="button" id="btn-next" class="btn btn-primary">Next →</button>
+                    <button type="submit" id="btn-submit" class="btn btn-primary hidden">
+                        <span id="submit-spinner" class="spinner hidden" aria-hidden="true"></span>
+                        <span id="submit-label">Predict Severity →</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- View 3: Prediction Result -->
+        <section id="view-result" class="hidden" aria-label="Severity Triage Result">
+            <div class="result-stack">
+                <article id="result-card" class="result-card severity-0">
+                    <div class="result-top-row">
+                        <span id="result-badge" class="result-badge">SLIGHT INJURY</span>
+                        <span id="result-meta" class="pill">0.0 ms · v2.0.0</span>
+                    </div>
+                    <h2 id="result-title" class="result-title">Low Severity — Standard Dispatch</h2>
+                    <p id="result-guidance" class="result-guidance"></p>
+                </article>
+
+                <article class="card">
+                    <h3 class="section-heading">Class Probability Breakdown</h3>
+                    <div id="prob-bars" class="prob-list"></div>
+                </article>
+
+                <article class="card">
+                    <h3 class="section-heading">Top 5 Risk Factors</h3>
+                    <div id="risk-factors" class="risk-grid"></div>
+                </article>
+
+                <details class="details-box">
+                    <summary>Review Submitted Crash Inputs</summary>
+                    <table class="inputs-table">
+                        <tbody id="submitted-inputs-body"></tbody>
+                    </table>
+                </details>
+
+                <div class="result-actions">
+                    <button type="button" id="btn-new" class="btn btn-primary">New Assessment</button>
+                    <button type="button" id="btn-home" class="btn btn-secondary">Back to Home</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="footer-title">Project Team</div>
+        <ul id="team-list" class="team-list"></ul>
+    </footer>
+</body>
+</html>
