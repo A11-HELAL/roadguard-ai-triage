@@ -2,6 +2,14 @@
 
 Full-stack, Dockerized ML web service and interactive triage UI that classifies road traffic accidents into **Slight Injury**, **Serious Injury**, or **Fatal Injury** using crash-scene, driver, vehicle, road, and environmental report inputs.
 
+## Live Production Deployment (SnapDeploy)
+
+- **Live Web UI**: https://roadguard-ai-triage-0ccc1.containers.snapdeploy.app
+- **Interactive Swagger OpenAPI Docs**: https://roadguard-ai-triage-0ccc1.containers.snapdeploy.app/docs
+- **Health Check**: https://roadguard-ai-triage-0ccc1.containers.snapdeploy.app/health
+
+> **Free-Tier Wake Note**: Hosted on SnapDeploy Free Container Hosting. The container sleeps after 15 minutes of inactivity and typically wakes in ~60–90 seconds on the first request.
+
 ---
 
 ## Problem Framing & Dataset
@@ -19,10 +27,10 @@ Emergency dispatchers need rapid severity estimates at report time without waiti
 
 ## Architecture & Engineering Highlights (v2.0)
 
-- **FastAPI REST API & Swagger UI**: Strict Pydantic v2 request validation (`CrashReportInput`, `BatchPredictRequest` for 1–100 items), readiness probe (`GET /health`), metadata & demo presets (`GET /api/v1/options`), single/batch inference (`POST /api/v1/predict`, `POST /api/v1/predict/batch`), live telemetry (`GET /api/v1/stats`), and interactive OpenAPI docs at `/docs`.
-- **Single-Pass Inference & Build-Time Baking (`src/model_service.py`)**: Computes class predictions and probabilities in one `predict_proba` pass, derives Top-5 per-request active risk factors from `RandomForestClassifier` feature importances, tracks thread-safe telemetry, and bakes `models/roadguard_pipeline.joblib` at Docker build time via `python -m src.model_service` (eliminating `scikit-learn` pickle drift and container cold-start training).
-- **Zero-CDN Light-Mode Web UI (`frontend/`)**: Responsive HTML/CSS/vanilla JS interface served directly by FastAPI at `/`, featuring a 4-step crash report wizard, 2 one-click Quick Demo presets, animated class probability bars, Top-5 Risk Factors chips, and live API telemetry.
-- **Zero Train-Serve Skew & Automated Tests**: Reuses stateless `src/preprocessing.py` verbatim across training ([notebooks/roadguard_eda_and_modeling.ipynb](notebooks/roadguard_eda_and_modeling.ipynb)) and production inference, backed by `78` passing `pytest` tests (`51` preprocessing + `27` API/service tests).
+- **FastAPI `0.115.12` + Uvicorn + Pydantic v2 REST API (`src/api/`)**: Enforces strict schema validation (`CrashReportInput`, `BatchPredictRequest` for 1–100 items) across `GET /health`, `GET /api/v1/options`, `POST /api/v1/predict`, `POST /api/v1/predict/batch`, `GET /api/v1/stats`, and OpenAPI docs at `/docs`.
+- **Stateless Preprocessing & Model Service (`src/preprocessing.py` + `src/model_service.py`)**: Serves a `7.53 MB` balanced `RandomForestClassifier` pipeline (Test Macro F1 `0.5383`, Test Accuracy `0.8149`) in a single `predict_proba` pass with `n_jobs=1`, derives Top-5 per-request active risk factors from classifier feature importances, and bakes `models/roadguard_pipeline.joblib` during Docker build (`python -m src.model_service`) — measured at `~20 ms` live single-report inference and `225 MB` container RAM on SnapDeploy.
+- **Zero-CDN Light-Mode Web UI (`frontend/`)**: Vanilla HTML5/CSS/JS frontend served by FastAPI at `/` and `/static`, featuring a 4-step triage wizard, two one-click crash presets (`low_risk`, `high_risk`), class probability bars, Top-5 active risk factor chips, and live `/health` + `/api/v1/stats` status pills.
+- **2-Stage Non-Root Docker Build & Automated Verification (`Dockerfile`)**: Multi-stage `python:3.12-slim` image installs pinned `requirements-prod.txt` (`fastapi==0.115.12`), runs as non-root `appuser` without the raw CSV, caps OpenBLAS/loky thread counts, and is verified locally by `78` passing `pytest` checks (`51` in `tests/test_preprocessing.py` + `27` in `tests/test_api.py`).
 
 ---
 
@@ -43,9 +51,14 @@ Evaluated with 5-fold `StratifiedKFold` CV on `X_train` (`9,852` rows) and verif
 roadguard-ai/
 ├── .dockerignore
 ├── .gitignore
+├── Dockerfile
+├── EGM.md
+├── README.md
 ├── data/
 │   └── RTA_Dataset.csv
+├── docker-compose.yml
 ├── frontend/
+│   ├── EGM.md
 │   ├── app.js
 │   ├── index.html
 │   └── styles.css
@@ -53,25 +66,24 @@ roadguard-ai/
 │   └── ui_options.json
 ├── notebooks/
 │   └── roadguard_eda_and_modeling.ipynb
+├── render.yaml
+├── requirements-prod.txt
+├── requirements.txt
 ├── specs/
 │   └── roadguard_v2_fullstack.md
 ├── src/
+│   ├── EGM.md
 │   ├── __init__.py
 │   ├── model_service.py
 │   ├── preprocessing.py
 │   └── api/
+│       ├── EGM.md
 │       ├── __init__.py
 │       ├── main.py
 │       └── schemas.py
-├── tests/
-│   ├── test_api.py
-│   └── test_preprocessing.py
-├── Dockerfile
-├── README.md
-├── docker-compose.yml
-├── render.yaml
-├── requirements-prod.txt
-└── requirements.txt
+└── tests/
+    ├── test_api.py
+    └── test_preprocessing.py
 ```
 
 ---
@@ -100,15 +112,15 @@ Open `http://127.0.0.1:8000` for the Web UI or `http://127.0.0.1:8000/docs` for 
 ```bash
 docker compose up --build
 ```
-Serves the multi-stage container on `http://localhost:8000` with built-in `/health` checks and lean runtime dependencies from `requirements-prod.txt`.
+Serves the multi-stage container on `http://localhost:8000` with `/health` checks and runtime dependencies from `requirements-prod.txt`.
 
 ---
 
-## Render Free Docker Deployment
+## Production Docker Deployment (SnapDeploy)
 
-1. Connect the GitHub repository (`roadguard-ai-triage`) in [Render](https://render.com/) using **New → Blueprint** (reads `render.yaml` automatically).
-2. Render builds the 2-stage `Dockerfile` (`python:3.12-slim`), bakes `models/roadguard_pipeline.joblib` inside the builder stage, copies only runtime artifacts into the non-root `appuser` image, and monitors `/health`.
-3. `uvicorn` binds automatically to `0.0.0.0:${PORT:-8000}`.
+- Auto-deployed from `main` on **SnapDeploy Free Container Hosting** using the 2-stage non-root `Dockerfile` (`python:3.12-slim`), baking `models/roadguard_pipeline.joblib` (`7.53 MB`) during build time via `/opt/venv/bin/python -m src.model_service` and binding `uvicorn src.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1`.
+- Runtime footprint: `225 MB` RAM and `~20 ms` live single-report inference with single-thread BLAS/loky caps (`OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `LOKY_MAX_CPU_COUNT=1`).
+- Free-tier containers sleep after `15` minutes without incoming traffic and wake in `~60–90` seconds on the next request (`render.yaml` is also retained for Render Blueprint deployments).
 
 ---
 
