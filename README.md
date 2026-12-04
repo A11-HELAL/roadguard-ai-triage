@@ -1,28 +1,28 @@
 # 🚦 RoadGuard AI — Road Accident Severity Triage
 
-Post-crash emergency severity triage application that classifies road traffic accidents into **Slight Injury**, **Serious Injury**, or **Fatal Injury** using crash-scene, driver, vehicle, road, and environmental report inputs.
+Full-stack, Dockerized ML web service and interactive triage UI that classifies road traffic accidents into **Slight Injury**, **Serious Injury**, or **Fatal Injury** using crash-scene, driver, vehicle, road, and environmental report inputs.
 
 ---
 
 ## Problem Framing & Dataset
 
-Emergency dispatchers need rapid severity estimates at report time without waiting for post-accident clinical outcomes. RoadGuard AI frames severity triage as a 3-class supervised classification task over pre-triage crash attributes, excluding post-accident `Casualty_*` fields and `>20%` sparse attributes.
+Emergency dispatchers need rapid severity estimates at report time without waiting for post-accident clinical outcomes. RoadGuard AI frames severity triage as a 3-class supervised classification task over pre-triage crash attributes, excluding post-accident `Casualty_*` leakage fields and `>20%` sparse attributes.
 
 - **Dataset**: `data/RTA_Dataset.csv` — `12,316` records, `32` raw columns.
 - **Target Distribution (`Accident_severity`)**:
   - `Slight Injury` (`0`): `10,415` (`84.56%`)
   - `Serious Injury` (`1`): `1,743` (`14.15%`)
   - `Fatal Injury` (`2`): `158` (`1.28%`)
-- **Primary Metric — Macro F1-Score**: Because `Slight Injury` accounts for `84.56%` of all rows, raw accuracy rewards predicting the majority class. Macro F1 averages precision/recall balance equally across all three severity tiers so rare `Serious Injury` and `Fatal Injury` performance determines the winning model.
+- **Primary Metric — Macro F1-Score**: Because `Slight Injury` accounts for `84.56%` of all rows, raw accuracy rewards predicting the majority class. Macro F1 weights all three severity tiers equally so rare `Serious Injury` and `Fatal Injury` performance determines the winning model.
 
 ---
 
-## Engineering Highlights
+## Architecture & Engineering Highlights (v2.0)
 
-- **Leak-Free Modeling Pipeline**: Stratified 80/20 train/test split (`9,852` train / `2,464` test) runs before fitting any imputer or encoder; `sklearn.pipeline.Pipeline` + `ColumnTransformer` (`SimpleImputer` + frequency-thresholded `OneHotEncoder`) is fit strictly inside each fold of 5-fold `StratifiedKFold` cross-validation.
-- **Zero Train-Serve Skew**: Both training ([notebooks/roadguard_eda_and_modeling.ipynb](notebooks/roadguard_eda_and_modeling.ipynb)) and the Streamlit web app ([app.py](app.py)) share the stateless `src/preprocessing.py` module (`prepare_training_data` and `prepare_single_input`).
-- **Targeted Data Cleaning**: Fixes `other`/`Other` and `unknown`/`Unknown` casing, corrupted `?` characters in capacity ranges (`11?40Q` → `11-40Q`), `statioNot a Pedestrianry` → `stationary`, truncated `Road_allignment` suffixes (`terrain and`), whitespace anomalies, and maps `Unknown` driver age (`0`) and driving experience (`-1`) as distinct ordinal tiers.
-- **Automated Test Coverage**: `51` passing unit and integration tests in `tests/test_preprocessing.py` validate string cleaning, boundary hours, missing-field `ValueError` handling, and end-to-end cleanliness across all `12,316` dataset rows.
+- **FastAPI REST API & Swagger UI**: Strict Pydantic v2 request validation (`CrashReportInput`, `BatchPredictRequest` for 1–100 items), readiness probe (`GET /health`), metadata & demo presets (`GET /api/v1/options`), single/batch inference (`POST /api/v1/predict`, `POST /api/v1/predict/batch`), live telemetry (`GET /api/v1/stats`), and interactive OpenAPI docs at `/docs`.
+- **Single-Pass Inference & Build-Time Baking (`src/model_service.py`)**: Computes class predictions and probabilities in one `predict_proba` pass, derives Top-5 per-request active risk factors from `RandomForestClassifier` feature importances, tracks thread-safe telemetry, and bakes `models/roadguard_pipeline.joblib` at Docker build time via `python -m src.model_service` (eliminating `scikit-learn` pickle drift and container cold-start training).
+- **Zero-CDN Light-Mode Web UI (`frontend/`)**: Responsive HTML/CSS/vanilla JS interface served directly by FastAPI at `/`, featuring a 4-step crash report wizard, 2 one-click Quick Demo presets, animated class probability bars, Top-5 Risk Factors chips, and live API telemetry.
+- **Zero Train-Serve Skew & Automated Tests**: Reuses stateless `src/preprocessing.py` verbatim across training ([notebooks/roadguard_eda_and_modeling.ipynb](notebooks/roadguard_eda_and_modeling.ipynb)) and production inference, backed by `78` passing `pytest` tests (`51` preprocessing + `27` API/service tests).
 
 ---
 
@@ -35,61 +35,80 @@ Evaluated with 5-fold `StratifiedKFold` CV on `X_train` (`9,852` rows) and verif
 | **Random Forest (Balanced)** *(Champion)* | **0.5281** | **0.5383** | **0.8095** | **0.8149** |
 | XGBoost (Balanced Weights) | 0.4879 | 0.5044 | 0.7914 | 0.7833 |
 
-The winning **Random Forest** pipeline is exported locally to `models/roadguard_pipeline.joblib` (`7.53 MB`, gitignored) in the notebook; when deploying without the binary artifact, `app.py` trains the identical pipeline natively on first startup and caches it via `@st.cache_resource`.
-
 ---
 
 ## Repository Structure
 
 ```text
 roadguard-ai/
+├── .dockerignore
 ├── .gitignore
-├── .streamlit/
-│   └── config.toml
 ├── data/
 │   └── RTA_Dataset.csv
+├── frontend/
+│   ├── app.js
+│   ├── index.html
+│   └── styles.css
 ├── models/
 │   └── ui_options.json
 ├── notebooks/
 │   └── roadguard_eda_and_modeling.ipynb
+├── specs/
+│   └── roadguard_v2_fullstack.md
 ├── src/
 │   ├── __init__.py
-│   └── preprocessing.py
+│   ├── model_service.py
+│   ├── preprocessing.py
+│   └── api/
+│       ├── __init__.py
+│       ├── main.py
+│       └── schemas.py
 ├── tests/
+│   ├── test_api.py
 │   └── test_preprocessing.py
+├── Dockerfile
 ├── README.md
-├── app.py
-├── requirements.txt
-└── styles.css
+├── docker-compose.yml
+├── render.yaml
+├── requirements-prod.txt
+└── requirements.txt
 ```
 
 ---
 
-## Quickstart (Local)
+## Quickstart
 
+### Option 1 — Local Python Virtual Environment
 ```bash
-# 1. Create & activate a virtual environment (Python 3.13 recommended)
+# 1. Create & activate a virtual environment (Python 3.12+ recommended)
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 
-# 2. Install dependencies
+# 2. Install full development & test dependencies
 pip install -r requirements.txt
 
-# 3. Run unit and dataset integration tests
+# 3. Run all unit, service, and API integration tests
 pytest -q
 
-# 4. Launch the Streamlit triage app
-streamlit run app.py
+# 4. Launch FastAPI + Web UI locally
+uvicorn src.api.main:app --reload
 ```
+Open `http://127.0.0.1:8000` for the Web UI or `http://127.0.0.1:8000/docs` for Swagger API docs.
+
+### Option 2 — Local Docker Compose
+```bash
+docker compose up --build
+```
+Serves the multi-stage container on `http://localhost:8000` with built-in `/health` checks and lean runtime dependencies from `requirements-prod.txt`.
 
 ---
 
-## Streamlit Community Cloud Deployment
+## Render Free Docker Deployment
 
-1. Push the repository to GitHub (confirming `data/RTA_Dataset.csv`, `models/ui_options.json`, `.streamlit/config.toml`, `requirements.txt`, `app.py`, `styles.css`, and `src/` are tracked — `models/*.joblib` stays gitignored to avoid large binary uploads and `scikit-learn` pickle version mismatch).
-2. In [Streamlit Community Cloud](https://share.streamlit.io/), click **Create app** and select your repository (`roadguard-ai-triage`) and branch (`main`).
-3. Set **Main file path** to `app.py` and click **Deploy** — `.streamlit/config.toml` applies the light-mode theme automatically, and `app.py` trains and caches the exact champion Random Forest pipeline via `@st.cache_resource` on first launch whenever `models/roadguard_pipeline.joblib` is absent.
+1. Connect the GitHub repository (`roadguard-ai-triage`) in [Render](https://render.com/) using **New → Blueprint** (reads `render.yaml` automatically).
+2. Render builds the 2-stage `Dockerfile` (`python:3.12-slim`), bakes `models/roadguard_pipeline.joblib` inside the builder stage, copies only runtime artifacts into the non-root `appuser` image, and monitors `/health`.
+3. `uvicorn` binds automatically to `0.0.0.0:${PORT:-8000}`.
 
 ---
 

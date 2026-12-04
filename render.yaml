@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: roadguard-ai-triage
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
