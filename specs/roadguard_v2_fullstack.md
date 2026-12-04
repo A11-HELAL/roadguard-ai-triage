@@ -34,13 +34,13 @@ roadguard-ai/
 │       └── schemas.py
 ├── tests/
 │   ├── test_preprocessing.py
-│   ├── test_model_service.py
 │   └── test_api.py
 ├── Dockerfile
 ├── .dockerignore
 ├── docker-compose.yml
 ├── render.yaml
 ├── requirements.txt
+├── requirements-prod.txt
 └── README.md
 ```
 
@@ -48,12 +48,12 @@ roadguard-ai/
 
 ## 2. ML Service Contract (`src/model_service.py`)
 
-### 2.1 Lifecycle & Bundle Loading
+### 2.1 Lifecycle, Build-Time Baking & Bundle Loading
 
-At FastAPI application startup (`lifespan`), the ML service loads or trains the champion severity classification bundle once and keeps it in memory:
+`ModelService.bake_model()` (`python -m src.model_service`) trains the champion pipeline during Docker image build and persists it to `models/roadguard_pipeline.joblib` (`compress=3`). At FastAPI application startup (`lifespan`), `ModelService.load_or_train()` loads or trains the bundle once and keeps it in memory:
 
-1. If `models/roadguard_pipeline.joblib` exists on disk, load it via `joblib.load`.
-2. Otherwise (e.g., inside a fresh Render Docker container where `models/*.joblib` is gitignored), train the exact champion pipeline on `data/RTA_Dataset.csv`:
+1. If `models/roadguard_pipeline.joblib` exists on disk (baked at Docker build time or present locally), load it via `joblib.load`.
+2. Otherwise (or if loading fails), fall back to training the exact champion pipeline on `data/RTA_Dataset.csv`:
    - Transform raw data with `prepare_training_data(df_raw)` from `src/preprocessing.py`.
    - Perform an 80/20 stratified split (`train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)`).
    - Construct the leak-free `ColumnTransformer`:
@@ -68,7 +68,7 @@ At FastAPI application startup (`lifespan`), the ML service loads or trains the 
 
 - **`predict_one(payload: dict) -> dict`**:
   - Transforms `payload` into a 1-row DataFrame via `prepare_single_input(payload)`.
-  - Runs `pipeline.predict(X)` and `pipeline.predict_proba(X)`.
+  - Calls `pipeline.predict_proba(X)` once and derives `predicted_class` directly from `pipeline.classes_` and `np.argmax` (avoiding duplicate tree traversal).
   - Extracts **`risk_factors`**: top **5** active input features ranked descending by `RandomForestClassifier.feature_importances_` mapped back from transformed `ColumnTransformer` feature names (`num__<col>` or active `cat__<col>_<val>` where encoded indicator `== 1.0`, aggregated/deduplicated by source feature name) to human-readable `(feature, value, importance)` entries.
   - Records latency (`time.perf_counter()`) and updates the thread-safe telemetry tracker.
   - Returns:
@@ -152,18 +152,19 @@ Strict Pydantic v2 `BaseModel` with `model_config = ConfigDict(extra="forbid")`.
 
 - **`Dockerfile`**:
   - Multi-stage build starting from `python:3.12-slim`.
-  - Installs production Python dependencies from `requirements.txt`.
+  - Builder stage installs lean runtime Python dependencies from `requirements-prod.txt` into `/opt/venv` and runs `/opt/venv/bin/python -m src.model_service` on `data/RTA_Dataset.csv` to bake `models/roadguard_pipeline.joblib`.
+  - Runtime stage copies `/opt/venv` (`chmod -R a+rX`), `src/`, `frontend/`, `models/ui_options.json`, and the baked `models/roadguard_pipeline.joblib` (excluding `data/RTA_Dataset.csv`), with single-thread BLAS/OpenMP/loky environment caps (`OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `LOKY_MAX_CPU_COUNT=1`).
   - Runs as non-root user `appuser`.
-  - Launches `uvicorn src.api.main:app --host 0.0.0.0 --port ${PORT:-8000}` (shell form or entrypoint honoring `$PORT` for Render).
-  - Defines `HEALTHCHECK` targeting `http://127.0.0.1:${PORT:-8000}/health`.
-- **`.dockerignore`**: Excludes `.git/`, `.venv/`, `venv/`, `__pycache__/`, `.pytest_cache/`, `notebooks/`, `models/*.joblib`, `.ipynb_checkpoints/`.
-- **`docker-compose.yml`**: Runs the service locally on `http://localhost:8000` (`ports: ["8000:8000"]`).
-- **`render.yaml`**: Render Blueprint (`type: web`, `runtime: docker`, `plan: free`, `healthCheckPath: /health`).
+  - Launches `exec uvicorn src.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1` honoring `$PORT` for Render and forwarding `SIGTERM`.
+  - Defines `HEALTHCHECK` (`--start-period=30s`) targeting `http://127.0.0.1:(PORT || 8000)/health`.
+- **`.dockerignore`**: Excludes `.git/`, `.venv/`, `venv/`, `__pycache__/`, `*.py[cod]`, `.pytest_cache/`, `.ipynb_checkpoints/`, `notebooks/`, `tests/`, `specs/`, `models/*.joblib`, `*.md`.
+- **`docker-compose.yml`**: Runs service `roadguard-api` locally on `http://localhost:8000` (`ports: ["8000:8000"]`, `PORT=8000`).
+- **`render.yaml`**: Render Blueprint (`type: web`, `name: roadguard-ai-triage`, `runtime: docker`, `plan: free`, `healthCheckPath: /health`, `autoDeploy: true`).
 
 ---
 
 ## 6. Acceptance Criteria
 
-1. `pytest -q` passes 100% (all 51 preprocessing tests in `tests/test_preprocessing.py` plus comprehensive service and FastAPI endpoint tests in `tests/test_model_service.py` and `tests/test_api.py`).
+1. `pytest -q` passes 100% (all 51 preprocessing tests in `tests/test_preprocessing.py` plus comprehensive service and FastAPI endpoint tests in `tests/test_api.py`).
 2. `clean-code-guard`, `test-guard`, `docs-guard`, and `debate-review --local --spec specs/roadguard_v2_fullstack.md` complete with zero unresolved `P0` or `P1` findings.
 3. Docker build and container startup succeed locally (`http://localhost:8000/health` returns `200 OK` and `/` serves the Light-Mode Web UI).

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt
 
 
 def _require_non_blank(text: str) -> str:
-    if not text.strip():
+    stripped = text.strip()
+    if not stripped:
         raise ValueError("Value must not be empty or whitespace-only.")
-    return text
+    return stripped
 
 
 NonEmptyStr = Annotated[str, AfterValidator(_require_non_blank)]
@@ -51,7 +52,7 @@ class CrashReportInput(BaseModel):
     )
 
     Day_of_week: NonEmptyStr = Field(..., min_length=1)
-    Hour: int = Field(..., ge=0, le=23)
+    Hour: StrictInt = Field(..., ge=0, le=23)
     Sex_of_driver: NonEmptyStr = Field(..., min_length=1)
     Educational_level: NonEmptyStr = Field(..., min_length=1)
     Vehicle_driver_relation: NonEmptyStr = Field(..., min_length=1)
@@ -68,8 +69,8 @@ class CrashReportInput(BaseModel):
     Light_conditions: NonEmptyStr = Field(..., min_length=1)
     Weather_conditions: NonEmptyStr = Field(..., min_length=1)
     Type_of_collision: NonEmptyStr = Field(..., min_length=1)
-    Number_of_vehicles_involved: int = Field(..., ge=1, le=20)
-    Number_of_casualties: int = Field(..., ge=1, le=20)
+    Number_of_vehicles_involved: StrictInt = Field(..., ge=1, le=20)
+    Number_of_casualties: StrictInt = Field(..., ge=1, le=20)
     Vehicle_movement: NonEmptyStr = Field(..., min_length=1)
     Pedestrian_movement: NonEmptyStr = Field(..., min_length=1)
     Cause_of_accident: NonEmptyStr = Field(..., min_length=1)

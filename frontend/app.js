@@ -413,6 +413,9 @@ function renderResult(prediction, submittedPayload) {
 }
 
 async function submitPrediction(payload) {
+    if (state.isSubmitting) {
+        return;
+    }
     clearError();
     setSubmitting(true);
     try {
@@ -478,6 +481,11 @@ function bindEvents() {
 
     dom["triage-form"].addEventListener("submit", (event) => {
         event.preventDefault();
+        if (state.step < STEP_CONFIG.length - 1) {
+            state.step += 1;
+            renderWizardStep();
+            return;
+        }
         submitPrediction({ ...state.formData });
     });
 }
@@ -514,6 +522,8 @@ async function initApp() {
 
     if (statsRes.status === "fulfilled") {
         updateStatsDisplay(statsRes.value);
+    } else {
+        dom["stats-pill"].textContent = "Predictions: —";
     }
 }
 

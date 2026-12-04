@@ -6,6 +6,7 @@ import logging
 import pickle
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,10 @@ MODEL_VERSION = "2.0.0"
 MAX_BATCH_SIZE = 100
 TOP_RISK_FACTORS = 5
 
+_REQUIRED_BUNDLE_KEYS = frozenset(
+    {"model_name", "pipeline", "test_macro_f1", "test_accuracy", "target_labels"}
+)
+
 _LOAD_EXCEPTIONS = (
     OSError,
     EOFError,
@@ -46,6 +51,8 @@ _LOAD_EXCEPTIONS = (
     KeyError,
     AttributeError,
     ImportError,
+    TypeError,
+    zlib.error,
     pickle.UnpicklingError,
 )
 
@@ -84,23 +91,20 @@ def _map_transformed_to_parent(transformed_name: str, sorted_cats: list[str]) ->
     raise ValueError(f"Unrecognized transformed feature name: {transformed_name}")
 
 
-def _compute_parent_importances(pipeline: Pipeline) -> list[tuple[str, float]]:
+def _build_transformed_metadata(pipeline: Pipeline) -> list[tuple[bool, str, float]]:
     preprocessor = pipeline.named_steps["preprocessor"]
     classifier = pipeline.named_steps["classifier"]
     transformed_names = preprocessor.get_feature_names_out()
     importances = classifier.feature_importances_
-
     sorted_cats = sorted(CATEGORICAL_FEATURES, key=len, reverse=True)
-    parent_scores: dict[str, float] = {feature: 0.0 for feature in MODEL_FEATURES}
+
+    metadata: list[tuple[bool, str, float]] = []
     for name, score in zip(transformed_names, importances):
-        parent = _map_transformed_to_parent(str(name), sorted_cats)
-        parent_scores[parent] += float(score)
-
-    total = sum(parent_scores.values())
-    if total > 0.0:
-        parent_scores = {key: val / total for key, val in parent_scores.items()}
-
-    return sorted(parent_scores.items(), key=lambda item: item[1], reverse=True)
+        name_str = str(name)
+        is_numeric = name_str.startswith("num__")
+        parent = _map_transformed_to_parent(name_str, sorted_cats)
+        metadata.append((is_numeric, parent, float(score)))
+    return metadata
 
 
 class ModelService:
@@ -114,7 +118,9 @@ class ModelService:
         self.model_path = model_path or DEFAULT_MODEL_PATH
         self.data_path = data_path or DEFAULT_DATA_PATH
         self._bundle: dict[str, Any] | None = None
-        self._ranked_importances: list[tuple[str, float]] = []
+        self._class_order: list[int] = []
+        self._class_to_col: dict[int, int] = {}
+        self._transformed_meta: list[tuple[bool, str, float]] = []
         self._lock = threading.Lock()
         self._started_at = time.monotonic()
         self._total_predictions = 0
@@ -123,7 +129,28 @@ class ModelService:
 
     @property
     def is_loaded(self) -> bool:
-        return self._bundle is not None
+        with self._lock:
+            return self._bundle is not None
+
+    def _set_bundle(self, bundle: dict[str, Any]) -> None:
+        pipeline: Pipeline = bundle["pipeline"]
+        target_labels: dict[int, str] = bundle["target_labels"]
+        classes = [int(cls) for cls in pipeline.classes_]
+        expected_keys = {int(key) for key in target_labels}
+        if set(classes) != expected_keys:
+            raise ValueError(
+                f"Pipeline classes {classes} do not match target_labels keys {sorted(expected_keys)}."
+            )
+
+        pipeline.named_steps["classifier"].n_jobs = 1
+        class_to_col = {cls: idx for idx, cls in enumerate(classes)}
+        transformed_meta = _build_transformed_metadata(pipeline)
+
+        with self._lock:
+            self._class_order = classes
+            self._class_to_col = class_to_col
+            self._transformed_meta = transformed_meta
+            self._bundle = bundle
 
     def load_or_train(self) -> None:
         """Load serialized bundle if valid, otherwise train the champion pipeline."""
@@ -131,7 +158,7 @@ class ModelService:
         if self.model_path.exists():
             try:
                 loaded = joblib.load(self.model_path)
-                if isinstance(loaded, dict) and "pipeline" in loaded:
+                if isinstance(loaded, dict) and _REQUIRED_BUNDLE_KEYS.issubset(loaded):
                     bundle = loaded
                 else:
                     LOGGER.warning("Model file %s has unexpected format; retraining.", self.model_path)
@@ -141,8 +168,15 @@ class ModelService:
         if bundle is None:
             bundle = self._train_bundle()
 
-        self._bundle = bundle
-        self._ranked_importances = _compute_parent_importances(bundle["pipeline"])
+        self._set_bundle(bundle)
+
+    def bake_model(self) -> dict[str, Any]:
+        """Train the champion pipeline and persist it to self.model_path."""
+        bundle = self._train_bundle()
+        self._set_bundle(bundle)
+        self.model_path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(bundle, self.model_path, compress=3)
+        return bundle
 
     def _train_bundle(self) -> dict[str, Any]:
         raw_df = pd.read_csv(self.data_path)
@@ -179,36 +213,55 @@ class ModelService:
         }
 
     def _require_bundle(self) -> dict[str, Any]:
-        if self._bundle is None:
+        with self._lock:
+            bundle = self._bundle
+        if bundle is None:
             raise RuntimeError("ModelService has not been initialized; call load_or_train() first.")
-        return self._bundle
+        return bundle
+
+    def _active_risk_factors(
+        self,
+        row_features: pd.Series,
+        transformed_row: np.ndarray,
+    ) -> list[dict[str, Any]]:
+        parent_scores: dict[str, float] = {}
+        for idx, (is_numeric, parent, importance) in enumerate(self._transformed_meta):
+            if is_numeric or float(transformed_row[idx]) == 1.0:
+                parent_scores[parent] = parent_scores.get(parent, 0.0) + importance
+
+        ranked = sorted(parent_scores.items(), key=lambda item: item[1], reverse=True)
+        return [
+            {
+                "feature": feature,
+                "value": "Unknown" if pd.isna(row_features[feature]) else str(row_features[feature]),
+                "importance": round(score, 4),
+            }
+            for feature, score in ranked[:TOP_RISK_FACTORS]
+        ]
 
     def _format_prediction(
         self,
-        target_labels: dict[int, str],
         row_features: pd.Series,
-        pred_class: int,
+        transformed_row: np.ndarray,
         probs_row: np.ndarray,
         latency_ms: float,
     ) -> dict[str, Any]:
+        if np.isnan(probs_row).any():
+            raise RuntimeError("Model returned NaN probabilities.")
+
+        bundle = self._require_bundle()
+        target_labels: dict[int, str] = bundle["target_labels"]
+        pred_class = self._class_order[int(np.argmax(probs_row))]
         severity_label = str(target_labels[pred_class])
         probabilities = {
-            str(target_labels[idx]): round(float(probs_row[idx]), 4)
-            for idx in sorted(target_labels)
+            str(target_labels[cls]): round(float(probs_row[self._class_to_col[cls]]), 4)
+            for cls in sorted(target_labels)
         }
-        risk_factors = [
-            {
-                "feature": feature,
-                "value": str(row_features[feature]),
-                "importance": round(score, 4),
-            }
-            for feature, score in self._ranked_importances[:TOP_RISK_FACTORS]
-        ]
         return {
             "predicted_class": pred_class,
             "severity_label": severity_label,
             "probabilities": probabilities,
-            "risk_factors": risk_factors,
+            "risk_factors": self._active_risk_factors(row_features, transformed_row),
             "latency_ms": round(latency_ms, 2),
             "model_version": MODEL_VERSION,
         }
@@ -220,6 +273,17 @@ class ModelService:
             for label in labels:
                 self._class_counts[label] = self._class_counts.get(label, 0) + 1
 
+    def _transform_and_predict(
+        self,
+        pipeline: Pipeline,
+        features_df: pd.DataFrame,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        transformed = pipeline.named_steps["preprocessor"].transform(features_df)
+        if hasattr(transformed, "toarray"):
+            transformed = transformed.toarray()
+        probs_matrix = pipeline.named_steps["classifier"].predict_proba(transformed)
+        return transformed, probs_matrix
+
     def predict_one(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Predict severity class, probabilities, and top risk factors for one crash report."""
         bundle = self._require_bundle()
@@ -227,12 +291,14 @@ class ModelService:
 
         t0 = time.perf_counter()
         features = prepare_single_input(payload)
-        pred_class = int(pipeline.predict(features)[0])
-        probs_row = pipeline.predict_proba(features)[0]
+        transformed, probs_matrix = self._transform_and_predict(pipeline, features)
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
         result = self._format_prediction(
-            bundle["target_labels"], features.iloc[0], pred_class, probs_row, latency_ms
+            features.iloc[0],
+            transformed[0],
+            probs_matrix[0],
+            latency_ms,
         )
         self._record_telemetry([result["severity_label"]], latency_ms)
         return result
@@ -247,16 +313,14 @@ class ModelService:
 
         t0 = time.perf_counter()
         batch_df = pd.concat([prepare_single_input(item) for item in payloads], ignore_index=True)
-        pred_classes = pipeline.predict(batch_df)
-        probs_matrix = pipeline.predict_proba(batch_df)
+        transformed, probs_matrix = self._transform_and_predict(pipeline, batch_df)
         total_ms = (time.perf_counter() - t0) * 1000.0
         per_item_ms = total_ms / len(payloads)
 
         predictions = [
             self._format_prediction(
-                bundle["target_labels"],
                 batch_df.iloc[idx],
-                int(pred_classes[idx]),
+                transformed[idx],
                 probs_matrix[idx],
                 per_item_ms,
             )
@@ -272,7 +336,9 @@ class ModelService:
     def get_health(self) -> dict[str, Any]:
         """Return service readiness and active model metadata."""
         uptime = round(time.monotonic() - self._started_at, 2)
-        if self._bundle is None:
+        with self._lock:
+            bundle = self._bundle
+        if bundle is None:
             return {
                 "status": "degraded",
                 "model_loaded": False,
@@ -284,9 +350,9 @@ class ModelService:
         return {
             "status": "ok",
             "model_loaded": True,
-            "model_name": str(self._bundle["model_name"]),
+            "model_name": str(bundle["model_name"]),
             "model_version": MODEL_VERSION,
-            "test_macro_f1": round(float(self._bundle["test_macro_f1"]), 4),
+            "test_macro_f1": round(float(bundle["test_macro_f1"]), 4),
             "uptime_seconds": uptime,
         }
 
@@ -308,3 +374,18 @@ class ModelService:
             "test_macro_f1": round(float(bundle["test_macro_f1"]), 4),
             "test_accuracy": round(float(bundle["test_accuracy"]), 4),
         }
+
+
+def main() -> None:
+    """Train and bake the champion pipeline to models/roadguard_pipeline.joblib."""
+    service = ModelService()
+    bundle = service.bake_model()
+    size_mb = service.model_path.stat().st_size / (1024 * 1024)
+    print(
+        f"Baked {bundle['model_name']} -> {service.model_path} "
+        f"({size_mb:.2f} MB, test_macro_f1={bundle['test_macro_f1']:.4f})"
+    )
+
+
+if __name__ == "__main__":
+    main()
